@@ -1,3 +1,29 @@
 <resources>
     <string name="app_name">DeepFocus</string>
+
+    <!-- Target input errors (TaskValidation.kt) -->
+    <string name="error_title_blank">Enter a title</string>
+    <string name="error_title_too_long">Use at most 40 characters</string>
+    <string name="error_minutes_invalid">Enter minutes from 1 to 600</string>
+
+    <!-- Today list (TaskRow.kt) -->
+    <string name="task_minutes">%1$d min</string>
+    <string name="start">Start</string>
+    <string name="edit_target">edit target</string>
+
+    <!-- Today screen (TodayScreen.kt) -->
+    <string name="today_title">Today</string>
+    <string name="today_empty">No targets yet. Tap + to add one</string>
+    <string name="add_target">Add target</string>
+    <string name="task_deleted">%1$s deleted</string>
+    <string name="undo">Undo</string>
+
+    <!-- Add / edit dialog (TaskDialog.kt) -->
+    <string name="dialog_new_target">New target</string>
+    <string name="dialog_edit_target">Edit target</string>
+    <string name="label_title">Title</string>
+    <string name="label_minutes">Minutes</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
 </resources>

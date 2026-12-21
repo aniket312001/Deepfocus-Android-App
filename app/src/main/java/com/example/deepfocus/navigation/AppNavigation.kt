@@ -65,7 +65,7 @@ fun AppNavigation() {
             ),
             entryProvider = entryProvider {
                 entry<TodayRoute> {
-                    TodayScreen(onTestFocus = { backStack.add(FocusRoute(taskId = 1L)) })
+                    TodayScreen(onStart = { taskId -> backStack.add(FocusRoute(taskId)) })
                 }
                 entry<ProgressRoute> { ProgressScreen() }
                 entry<SettingsRoute> { SettingsScreen() }
