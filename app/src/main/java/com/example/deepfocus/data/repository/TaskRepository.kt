@@ -30,4 +30,9 @@ class TaskRepository {
     fun restore(task: FocusTask) {
         _tasks.update { current -> (current + task).sortedBy { it.order } }
     }
+
+    fun getTask(id: Long): FocusTask? {
+        return _tasks.value.find { it.id == id }
+    }
+
 }

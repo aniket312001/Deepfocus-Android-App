@@ -26,4 +26,11 @@
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
+
+    <!-- Focus screen (FocusScreen.kt) -->
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="stop">Stop</string>
+    <string name="timer_finished">Finished</string>
+    <string name="target_not_found">Target not found</string>
 </resources>
