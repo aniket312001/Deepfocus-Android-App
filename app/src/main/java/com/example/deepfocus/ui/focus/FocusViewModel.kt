@@ -4,7 +4,10 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.deepfocus.AppContainer
+import com.example.deepfocus.data.model.FocusTask
+import com.example.deepfocus.data.repository.SessionRepository
 import com.example.deepfocus.data.repository.TaskRepository
+import com.example.deepfocus.data.repository.completedTaskIdsOn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,9 +15,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 // How often the loop looks at the clock. The number on screen is at most this late.
 private const val TICK_MS = 250L
+
+// Shorter sessions are not saved: they are accidental taps.
+private const val MIN_SESSION_SECONDS = 60
 
 // Everything the Focus screen draws, in one object. The screen only reads it.
 data class FocusUiState(
@@ -22,6 +29,7 @@ data class FocusUiState(
     val totalMs: Long,
     val remainingMs: Long,
     val timer: TimerState,
+    val nextTask: FocusTask? = null, // filled in when the session ends; null = nothing left to offer
 ) {
     // How full the ring is: 1 = all time left, 0 = none left. Not stored, worked out each time it is read.
     // toFloat() first: Long / Long drops the decimals (30000 / 60000 = 0, not 0.5).
@@ -32,6 +40,7 @@ data class FocusUiState(
 class FocusViewModel(
     private val taskId: Long,
     private val taskRepository: TaskRepository = AppContainer.taskRepository,
+    private val sessionRepository: SessionRepository = AppContainer.sessionRepository,
 ) : ViewModel() {
 
     // null = the task was not found. Same private/public pair as in TaskRepository:
@@ -42,6 +51,9 @@ class FocusViewModel(
     // The running countdown loop. Kept so pause() and stop() can cancel it.
     // Must stay ABOVE init: init starts the loop, and a "= null" written below init would run after it.
     private var tickJob: Job? = null
+
+    // Real date and time of the start, for the saved session. Also above init, for the same reason.
+    private var startedAt = 0L
 
     // Runs once, when the ViewModel is created. Keep it below the properties:
     // Kotlin runs the class from top to bottom, so init must come after what it uses.
@@ -57,6 +69,7 @@ class FocusViewModel(
                 remainingMs = totalMs, // nothing has run yet
                 timer = TimerState.Idle,
             )
+            startedAt = System.currentTimeMillis() // set once: resume() must not change it
             startTicking(totalMs) // Start was already tapped on Today, so the timer starts right away
         }
     }
@@ -77,10 +90,14 @@ class FocusViewModel(
     }
 
     fun stop() {
-        val timer = _uiState.value?.timer
-        if (timer !is TimerState.Running && timer !is TimerState.Paused) return
+        // How much time was left at this moment. A paused timer already knows, a running one asks the clock.
+        val left = when (val timer = _uiState.value?.timer) {
+            is TimerState.Running -> (timer.endAt - SystemClock.elapsedRealtime()).coerceAtLeast(0)
+            is TimerState.Paused -> timer.remainingMs
+            else -> return // nothing to stop
+        }
         tickJob?.cancel()
-        finish()
+        finish(remainingMs = left, completed = false)
     }
 
     // Remember when the time is up (endAt), then keep asking the clock how long is left.
@@ -96,7 +113,7 @@ class FocusViewModel(
                 val left = (endAt - SystemClock.elapsedRealtime()).coerceAtLeast(0) // a late tick could go below 0
                 _uiState.update { it?.copy(remainingMs = left) }
                 if (left == 0L) {
-                    finish()
+                    finish(remainingMs = 0, completed = true)
                     break
                 }
                 delay(TICK_MS) // cancel() stops the loop here
@@ -104,9 +121,32 @@ class FocusViewModel(
         }
     }
 
-    // Both ends of a session come here: reaching 0 and Stop.
-    // Day 4 saves the session here (completed when it reached 0, not completed when stopped early).
-    private fun finish() {
-        _uiState.update { it?.copy(timer = TimerState.Finished) }
+    // Both ends of a session come here: reaching 0 (completed) and Stop (not completed).
+    private fun finish(remainingMs: Long, completed: Boolean) {
+        val state = _uiState.value ?: return
+        // Pauses are not counted: the remaining time stands still while the timer is paused.
+        val focusedSeconds = ((state.totalMs - remainingMs) / 1000).toInt()
+        if (focusedSeconds >= MIN_SESSION_SECONDS) {
+            sessionRepository.add(
+                taskId = taskId,
+                startedAt = startedAt,
+                endedAt = System.currentTimeMillis(),
+                focusedSeconds = focusedSeconds,
+                completed = completed,
+            )
+        }
+        // After add(), so the target that was just completed already counts as done.
+        val doneIds = completedTaskIdsOn(LocalDate.now(), sessionRepository.sessions.value)
+        val next = findNextTask(taskRepository.tasks.value, doneIds, currentId = taskId)
+        _uiState.update {
+            it?.copy(remainingMs = remainingMs, timer = TimerState.Finished(completed), nextTask = next)
+        }
     }
 }
+
+// The first target in list order that is not done today. The current one is skipped too:
+// after stopping Kotlin early, "Start next: Kotlin" would make no sense.
+fun findNextTask(tasks: List<FocusTask>, doneIds: Set<Long>, currentId: Long): FocusTask? =
+    tasks
+        .filter { it.id != currentId && it.id !in doneIds }
+        .minByOrNull { it.order }

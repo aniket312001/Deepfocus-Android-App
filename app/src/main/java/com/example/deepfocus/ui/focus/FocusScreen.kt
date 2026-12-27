@@ -29,12 +29,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.deepfocus.R
+import com.example.deepfocus.data.model.FocusTask
 import com.example.deepfocus.ui.theme.DeepFocusTheme
 
 // Connects FocusViewModel to the UI. Everything visible is drawn by FocusContent.
 @Composable
 fun FocusScreen(
     taskId: Long,
+    onStartNext: (taskId: Long) -> Unit,
+    onBackToToday: () -> Unit,
     modifier: Modifier = Modifier,
     // The lambda runs only the first time. After a rotation the same ViewModel comes back,
     // so the timer keeps going. Each visit to Focus gets a new ViewModel
@@ -61,6 +64,8 @@ fun FocusScreen(
             onPause = viewModel::pause,
             onResume = viewModel::resume,
             onStop = viewModel::stop,
+            onStartNext = onStartNext,
+            onBackToToday = onBackToToday,
             modifier = modifier,
         )
     }
@@ -73,6 +78,8 @@ private fun FocusContent(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
+    onStartNext: (taskId: Long) -> Unit,
+    onBackToToday: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // BoxWithConstraints tells us how much room there is (maxWidth, maxHeight),
@@ -90,7 +97,7 @@ private fun FocusContent(
                     verticalArrangement = Arrangement.spacedBy(32.dp),
                 ) {
                     FocusTitle(state.title)
-                    TimerControls(state.timer, onPause, onResume, onStop)
+                    TimerControls(state, onPause, onResume, onStop, onStartNext, onBackToToday)
                 }
             }
         } else {
@@ -100,7 +107,7 @@ private fun FocusContent(
             ) {
                 FocusTitle(state.title)
                 TimerRing(state, ringSize)
-                TimerControls(state.timer, onPause, onResume, onStop)
+                TimerControls(state, onPause, onResume, onStop, onStartNext, onBackToToday)
             }
         }
     }
@@ -138,14 +145,16 @@ private fun TimerRing(state: FocusUiState, size: Dp) {
 // Which buttons show depends on the timer state. TimerState is sealed, so this when must cover all four.
 @Composable
 private fun TimerControls(
-    timer: TimerState,
+    state: FocusUiState,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
+    onStartNext: (taskId: Long) -> Unit,
+    onBackToToday: () -> Unit,
 ) {
     // Same minimum width for every button, so the row doesn't jump when Pause turns into Resume.
     val buttonModifier = Modifier.widthIn(min = 120.dp)
-    when (timer) {
+    when (val timer = state.timer) {
         is TimerState.Running -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Button(onClick = onPause, modifier = buttonModifier) { Text(stringResource(R.string.pause)) }
             OutlinedButton(onClick = onStop, modifier = buttonModifier) { Text(stringResource(R.string.stop)) }
@@ -154,12 +163,48 @@ private fun TimerControls(
             Button(onClick = onResume, modifier = buttonModifier) { Text(stringResource(R.string.resume)) }
             OutlinedButton(onClick = onStop, modifier = buttonModifier) { Text(stringResource(R.string.stop)) }
         }
-        TimerState.Finished -> Text(
-            stringResource(R.string.timer_finished),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.primary,
+        is TimerState.Finished -> FinishedControls(
+            title = state.title,
+            completed = timer.completed,
+            nextTask = state.nextTask,
+            onStartNext = onStartNext,
+            onBackToToday = onBackToToday,
         )
         TimerState.Idle -> Unit // shows nothing: the timer starts as soon as Focus opens
+    }
+}
+
+// The end of a session: what happened, and what to do now.
+@Composable
+private fun FinishedControls(
+    title: String,
+    completed: Boolean,
+    nextTask: FocusTask?,
+    onStartNext: (taskId: Long) -> Unit,
+    onBackToToday: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            if (completed) stringResource(R.string.target_done, title) else stringResource(R.string.session_stopped),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center,
+        )
+        if (nextTask != null) {
+            Button(onClick = { onStartNext(nextTask.id) }) {
+                Text(
+                    stringResource(R.string.start_next, nextTask.title),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else if (completed) { // not after an early stop: this target may still be open
+            Text(stringResource(R.string.all_targets_done), style = MaterialTheme.typography.bodyLarge)
+        }
+        OutlinedButton(onClick = onBackToToday) { Text(stringResource(R.string.back_to_today)) }
     }
 }
 
@@ -174,7 +219,7 @@ private fun FocusContentRunningPreview() {
                 remainingMs = 24 * 60_000L + 59_000L,
                 timer = TimerState.Running(endAt = 0L),
             ),
-            onPause = {}, onResume = {}, onStop = {},
+            onPause = {}, onResume = {}, onStop = {}, onStartNext = {}, onBackToToday = {},
         )
     }
 }
@@ -190,7 +235,24 @@ private fun FocusContentPausedLandscapePreview() {
                 remainingMs = 75 * 60_000L,
                 timer = TimerState.Paused(remainingMs = 75 * 60_000L),
             ),
-            onPause = {}, onResume = {}, onStop = {},
+            onPause = {}, onResume = {}, onStop = {}, onStartNext = {}, onBackToToday = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun FocusContentFinishedPreview() {
+    DeepFocusTheme {
+        FocusContent(
+            state = FocusUiState(
+                title = "Kotlin",
+                totalMs = 60 * 60_000L,
+                remainingMs = 0L,
+                timer = TimerState.Finished(completed = true),
+                nextTask = FocusTask(id = 2, title = "DSA", minutes = 45, order = 1),
+            ),
+            onPause = {}, onResume = {}, onStop = {}, onStartNext = {}, onBackToToday = {},
         )
     }
 }

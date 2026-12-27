@@ -69,7 +69,14 @@ fun AppNavigation() {
                 }
                 entry<ProgressRoute> { ProgressScreen() }
                 entry<SettingsRoute> { SettingsScreen() }
-                entry<FocusRoute> { route -> FocusScreen(taskId = route.taskId) }
+                entry<FocusRoute> { route ->
+                    FocusScreen(
+                        taskId = route.taskId,
+                        // Replace, not add: Back then goes to Today, not to the finished timer.
+                        onStartNext = { nextId -> backStack[backStack.lastIndex] = FocusRoute(nextId) },
+                        onBackToToday = { backStack.goToTab(TodayRoute) },
+                    )
+                }
             },
         )
     }

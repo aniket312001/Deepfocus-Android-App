@@ -9,6 +9,7 @@
     <!-- Today list (TaskRow.kt) -->
     <string name="task_minutes">%1$d min</string>
     <string name="start">Start</string>
+    <string name="done_today">Done today</string>
     <string name="edit_target">edit target</string>
 
     <!-- Today screen (TodayScreen.kt) -->
@@ -31,6 +32,10 @@
     <string name="pause">Pause</string>
     <string name="resume">Resume</string>
     <string name="stop">Stop</string>
-    <string name="timer_finished">Finished</string>
+    <string name="target_done">%1$s done!</string>
+    <string name="session_stopped">Session stopped</string>
+    <string name="start_next">Start next: %1$s</string>
+    <string name="back_to_today">Back to Today</string>
+    <string name="all_targets_done">All targets done for today</string>
     <string name="target_not_found">Target not found</string>
 </resources>

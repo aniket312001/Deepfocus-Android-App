@@ -48,9 +48,12 @@ fun TodayScreen(
     viewModel: TodayViewModel = viewModel(),
 ) {
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    // A plain Flow has no current value, so it needs one to start with.
+    val doneIds by viewModel.completedTodayTaskIds.collectAsStateWithLifecycle(initialValue = emptySet())
 
     TodayContent(
         tasks = tasks,
+        doneIds = doneIds,
         onStart = onStart,
         onAdd = viewModel::addTask,
         onUpdate = viewModel::updateTask,
@@ -64,6 +67,7 @@ fun TodayScreen(
 @Composable
 private fun TodayContent(
     tasks: List<FocusTask>,
+    doneIds: Set<Long>,
     onStart: (taskId: Long) -> Unit,
     onAdd: (title: String, minutes: Int) -> Unit,
     onUpdate: (FocusTask) -> Unit,
@@ -125,6 +129,7 @@ private fun TodayContent(
                     items(tasks, key = { it.id }) { task ->
                         TaskRow(
                             task = task,
+                            done = task.id in doneIds,
                             onClick = { editingId = task.id },
                             onStart = { onStart(task.id) },
                             modifier = Modifier.animateItem(), // rows slide in/out on delete and undo
@@ -174,6 +179,7 @@ private fun TodayContentPreview() {
                 FocusTask(id = 2, title = "DSA", minutes = 45, order = 1),
                 FocusTask(id = 3, title = "English", minutes = 30, order = 2),
             ),
+            doneIds = setOf(1L),
             onStart = {}, onAdd = { _, _ -> }, onUpdate = {}, onDelete = {}, onRestore = {},
         )
     }
@@ -185,6 +191,7 @@ private fun TodayContentEmptyPreview() {
     DeepFocusTheme {
         TodayContent(
             tasks = emptyList(),
+            doneIds = emptySet(),
             onStart = {}, onAdd = { _, _ -> }, onUpdate = {}, onDelete = {}, onRestore = {},
         )
     }
